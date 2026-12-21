@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SURGE — Speed Force</title>
+<style>
+  :root {
+    --yellow: #ffd23f;
+    --cyan: #4fd8ff;
+    --red: #ff4d6d;
+    --ink: #05070f;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--ink); color: #e8f0ff;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+  }
+  canvas { display: block; }
+
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 16px 20px; font-size: 14px; letter-spacing: .08em;
+  }
+  .block { display: flex; flex-direction: column; gap: 8px; }
+  .right { align-items: flex-end; text-align: right; }
+  .hearts { font-size: 20px; letter-spacing: 2px; color: var(--red); }
+  .bar {
+    width: 190px; height: 10px; border-radius: 6px;
+    background: rgba(120, 160, 255, .16);
+    border: 1px solid rgba(120, 160, 255, .3);
+    overflow: hidden;
+  }
+  .bar > i {
+    display: block; height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--yellow));
+    transition: width .06s linear;
+  }
+  .label { opacity: .55; font-size: 11px; }
+  .big { font-size: 22px; font-weight: 700; color: var(--yellow); letter-spacing: .1em; }
+  .powers { display: flex; gap: 14px; font-size: 11px; opacity: .8; }
+  .powers span { border: 1px solid rgba(120,160,255,.3); padding: 3px 8px; border-radius: 4px; }
+  .powers span.off { opacity: .3; }
+
+  #overlay {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: radial-gradient(circle at 50% 40%, rgba(30, 60, 140, .55), rgba(3, 5, 12, .94) 70%);
+    backdrop-filter: blur(2px);
+    z-index: 10;
+  }
+  #overlay.hidden { display: none; }
+  .panel {
+    width: min(560px, 90vw); padding: 34px 30px;
+    border: 1px solid rgba(120, 160, 255, .28);
+    border-radius: 14px;
+    background: rgba(8, 12, 26, .82);
+    box-shadow: 0 0 60px rgba(255, 210, 63, .12), inset 0 0 40px rgba(80, 120, 255, .07);
+    text-align: center;
+  }
+  .panel h1 {
+    margin: 0; font-size: 64px; letter-spacing: .2em; line-height: 1;
+    background: linear-gradient(180deg, #fff8d6, var(--yellow) 55%, #ff9f1c);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 22px rgba(255, 200, 60, .45));
+  }
+  .panel h2 { margin: 0 0 6px; font-size: 30px; letter-spacing: .1em; color: var(--yellow); }
+  .sub { margin: 8px 0 18px; opacity: .6; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; }
+  .story { font-size: 14px; line-height: 1.6; opacity: .85; margin: 0 0 18px; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; text-align: left; font-size: 13px; margin: 0 0 22px; opacity: .85; }
+  .keys b { color: var(--cyan); font-weight: 600; }
+  button {
+    pointer-events: auto; cursor: pointer;
+    font-family: inherit; font-size: 14px; letter-spacing: .16em; text-transform: uppercase;
+    padding: 13px 30px; border-radius: 8px; border: 0;
+    color: #10131f; font-weight: 700;
+    background: linear-gradient(180deg, #ffe27a, var(--yellow));
+    box-shadow: 0 0 24px rgba(255, 210, 63, .4);
+    transition: transform .08s ease;
+  }
+  button:hover { transform: translateY(-1px) scale(1.02); }
+  .final { font-size: 46px; font-weight: 700; color: var(--yellow); margin: 6px 0 2px; }
+  .wave { font-size: 13px; opacity: .6; letter-spacing: .2em; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="block">
+    <div class="hearts" id="hearts">♥ ♥ ♥</div>
+    <div class="label">SPEED FORCE</div>
+    <div class="bar"><i id="meter"></i></div>
+    <div class="powers">
+      <span id="pPhase"><b>Q</b> PHASE</span>
+      <span id="pBolt"><b>E</b> BOLT</span>
+    </div>
+  </div>
+  <div class="block right">
+    <div class="label">SCORE</div>
+    <div class="big" id="score">0</div>
+    <div class="label" id="wave">WAVE 1</div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="panel" id="panel">
+    <h1>SURGE</h1>
+    <p class="sub">Central City · Speed Force</p>
+    <p class="story">
+      The Flash is gone. A particle storm hit S.T.A.R. Labs and hit paramedic
+      <b>Nova Reyes</b> with it. Now she moves faster than the city can blink.
+      Hunter drones from a rogue lab are after her. She has one night to stop them.
+    </p>
+    <div class="keys">
+      <span><b>W A S D</b> / arrows — run</span>
+      <span><b>SHIFT</b> / space — speed burst</span>
+      <span><b>Q</b> — phase (pass through)</span>
+      <span><b>E</b> — lightning bolt</span>
+    </div>
+    <button id="startBtn">Start running</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const overlay = document.getElementById("overlay");
+  const panel = document.getElementById("panel");
+  const heartsEl = document.getElementById("hearts");
+  const meterEl = document.getElementById("meter");
+  const scoreEl = document.getElementById("score");
+  const waveEl = document.getElementById("wave");
+  const pPhase = document.getElementById("pPhase");
+  const pBolt = document.getElementById("pBolt");
+
+  let W = 0, H = 0;
+
+  function fit() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", fit);
+  fit();
+
+  const keys = Object.create(null);
+
+  const S = {
+    running: false,
+    over: false,
+    score: 0,
+    wave: 1,
+    killed: 0,
+    waveTarget: 3,
+    health: 3,
+    meter: 100,
+    shake: 0,
+    spawnTimer: 0,
+    moteTimer: 0,
+    boost: false,
+    boltCd: 0,
+    player: { x: 0, y: 0, vx: 0, vy: 0, r: 13, invuln: 0, phase: 0, hitFlash: 0 },
+    drones: [],
+    shots: [],
+    motes: [],
+    arcs: [],
+    parts: [],
+    trail: []
+  };
+
+  const COST_PHASE = 20;
+  const COST_BOLT = 25;
+
+  function reset() {
+    S.running = true;
+    S.over = false;
+    S.score = 0;
+    S.wave = 1;
+    S.killed = 0;
+    S.waveTarget = 3;
+    S.health = 3;
+    S.meter = 100;
+    S.shake = 0;
+    S.spawnTimer = 0.8;
+    S.moteTimer = 1.5;
+    S.boltCd = 0;
+    S.player = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 13, invuln: 1.2, phase: 0, hitFlash: 0 };
+    S.drones = [];
+    S.shots = [];
+    S.motes = [];
+    S.arcs = [];
+    S.parts = [];
+    S.trail = [];
+    overlay.classList.add("hidden");
+  }
+
+  function showTitle() {
+    panel.innerHTML = `
+      <h1>SURGE</h1>
+      <p class="sub">Central City · Speed Force</p>
+      <p class="story">
+        The Flash is gone. A particle storm hit S.T.A.R. Labs and hit paramedic
+        <b>Nova Reyes</b> with it. Now she moves faster than the city can blink.
+        Hunter drones from a rogue lab are after her. She has one night to stop them.
+      </p>
+      <div class="keys">
+        <span><b>W A S D</b> / arrows — run</span>
+        <span><b>SHIFT</b> / space — speed burst</span>
+        <span><b>Q</b> — phase (pass through)</span>
+        <span><b>E</b> — lightning bolt</span>
+      </div>
+      <button id="startBtn">Start running</button>`;
+    overlay.classList.remove("hidden");
+    document.getElementById("startBtn").addEventListener("click", reset);
+  }
+
+  function showGameOver() {
+    S.over = true;
+    S.running = false;
+    panel.innerHTML = `
+      <h2>TOO SLOW</h2>
+      <p class="sub">Nova went down in Central City</p>
+      <div class="final">${S.score}</div>
+      <div class="wave">WAVE ${S.wave} · REACHED</div>
+      <button id="startBtn">Run again</button>`;
+    overlay.classList.remove("hidden");
+    document.getElementById("startBtn").addEventListener("click", reset);
+  }
+
+  // ---------- input ----------
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (k === " " || k === "arrowup" || k === "arrowdown" || k === "arrowleft" || k === "arrowright") {
+      e.preventDefault();
+    }
+    if (S.over && (k === "r" || k === "enter")) { reset(); return; }
+    if (!S.running) return;
+    if (e.repeat) return;
+    if (k === "q") tryPhase();
+    if (k === "e") tryBolt();
+  });
+  window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+  window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+
+  // ---------- helpers ----------
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  function particles(x, y, n, color, speed, life) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = rand(speed * 0.3, speed);
+      S.parts.push({
+        x, y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        life: rand(life * 0.5, life),
+        max: life,
+        color,
+        r: rand(1.2, 3)
+      });
+    }
+  }
+
+  function tryPhase() {
+    if (S.meter < COST_PHASE || S.player.phase > 0) return;
+    S.meter -= COST_PHASE;
+    S.player.phase = 0.75;
+    S.player.invuln = Math.max(S.player.invuln, 0.75);
+    particles(S.player.x, S.player.y, 14, "#4fd8ff", 220, 0.5);
+  }
+
+  function tryBolt() {
+    if (S.meter < COST_BOLT || S.boltCd > 0) return;
+    const p = S.player;
+    let best = null, bestD = 620;
+    for (const d of S.drones) {
+      const dist = Math.hypot(d.x - p.x, d.y - p.y);
+      if (dist < bestD) { bestD = dist; best = d; }
+    }
+    if (!best) return;
+    S.meter -= COST_BOLT;
+    S.boltCd = 0.35;
+    const pts = [];
+    const segs = 9;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      pts.push({
+        x: p.x + (best.x - p.x) * t + (i > 0 && i < segs ? rand(-16, 16) : 0),
+        y: p.y + (best.y - p.y) * t + (i > 0 && i < segs ? rand(-16, 16) : 0)
+      });
+    }
+    S.arcs.push({ pts, t: 0.22 });
+    destroyDrone(best);
+    S.shake = Math.max(S.shake, 7);
+  }
+
+  function destroyDrone(d) {
+    const i = S.drones.indexOf(d);
+    if (i === -1) return;
+    S.drones.splice(i, 1);
+    S.killed++;
+    S.score += 15;
+    particles(d.x, d.y, 22, "#ffd23f", 300, 0.7);
+    S.shake = Math.max(S.shake, 6);
+  }
+
+  function spawnDrone() {
+    const m = 70;
+    const side = Math.floor(Math.random() * 4);
+    let x, y;
+    if (side === 0) { x = rand(0, W); y = -m; }
+    else if (side === 1) { x = W + m; y = rand(0, H); }
+    else if (side === 2) { x = rand(0, W); y = H + m; }
+    else { x = -m; y = rand(0, H); }
+    S.drones.push({
+      x, y, r: 15, a: rand(0, 6.28),
+      fire: rand(1.2, 2.4), hit: 0
+    });
+  }
+
+  function spawnMote() {
+    if (S.motes.length >= 6) return;
+    const m = 80;
+    S.motes.push({
+      x: rand(m, Math.max(m + 1, W - m)),
+      y: rand(m, Math.max(m + 1, H - m)),
+      r: 9, t: rand(0, 6.28)
+    });
+  }
+
+  function hitPlayer() {
+    const p = S.player;
+    if (p.invuln > 0) return;
+    S.health--;
+    p.invuln = 1.55;
+    p.hitFlash = 0.35;
+    S.shake = 16;
+    particles(p.x, p.y, 20, "#ff4d6d", 260, 0.6);
+    if (S.health <= 0) showGameOver();
+  }
+
+  // ---------- update ----------
+  function update(dt) {
+    const p = S.player;
+
+    // movement
+    let mx = 0, my = 0;
+    if (keys["a"] || keys["arrowleft"]) mx -= 1;
+    if (keys["d"] || keys["arrowright"]) mx += 1;
+    if (keys["w"] || keys["arrowup"]) my -= 1;
+    if (keys["s"] || keys["arrowdown"]) my += 1;
+    const len = Math.hypot(mx, my) || 1;
+    mx /= len; my /= len;
+
+    const wantBoost = (keys["shift"] || keys[" "] || keys["shiftleft"] || keys["shiftright"]) && S.meter > 0;
+    S.boost = wantBoost;
+
+    if (S.boost) {
+      S.meter = Math.max(0, S.meter - 26 * dt);
+      if (S.meter <= 0) S.boost = false;
+    } else {
+      S.meter = Math.min(100, S.meter + 4 * dt);
+    }
+
+    const base = 235;
+    const targetSpeed = S.boost ? base * 2.15 : base;
+    p.vx += (mx * targetSpeed - p.vx) * Math.min(1, dt * 12);
+    p.vy += (my * targetSpeed - p.vy) * Math.min(1, dt * 12);
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    const pad = p.r + 4;
+    p.x = Math.max(pad, Math.min(W - pad, p.x));
+    p.y = Math.max(pad, Math.min(H - pad, p.y));
+
+    if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+    if (p.phase > 0) p.phase = Math.max(0, p.phase - dt);
+    if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
+    if (S.boltCd > 0) S.boltCd = Math.max(0, S.boltCd - dt);
+
+    // trail
+    if (Math.hypot(p.vx, p.vy) > 40) {
+      S.trail.push({ x: p.x, y: p.y, t: 0.34, boost: S.boost });
+    }
+    for (let i = S.trail.length - 1; i >= 0; i--) {
+      S.trail[i].t -= dt;
+      if (S.trail[i].t <= 0) S.trail.splice(i, 1);
+    }
+
+    // world time: speed burst slows everything else down
+    const worldDt = dt * (S.boost ? 0.34 : 1);
+
+    // waves
+    if (S.killed >= S.waveTarget && S.drones.length === 0) {
+      S.wave++;
+      S.killed = 0;
+      S.waveTarget = 2 + S.wave;
+      S.meter = Math.min(100, S.meter + 25);
+      S.score += 25;
+      S.spawnTimer = 1.0;
+      particles(p.x, p.y, 26, "#4fd8ff", 200, 0.8);
+    }
+
+    S.spawnTimer -= worldDt;
+    if (S.spawnTimer <= 0 && S.drones.length < Math.min(3 + S.wave, 12)) {
+      spawnDrone();
+      S.spawnTimer = Math.max(0.75, 2.4 - S.wave * 0.13) * rand(0.75, 1.25);
+    }
+
+    S.moteTimer -= dt;
+    if (S.moteTimer <= 0) {
+      spawnMote();
+      S.moteTimer = rand(2.2, 3.6);
+    }
+
+    // drones
+    for (let i = S.drones.length - 1; i >= 0; i--) {
+      const d = S.drones[i];
+      const dx = p.x - d.x, dy = p.y - d.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const spd = 62 + S.wave * 7;
+      if (dist > 165) {
+        d.x += (dx / dist) * spd * worldDt;
+        d.y += (dy / dist) * spd * worldDt;
+      } else {
+        d.x += (-dy / dist) * spd * 0.5 * worldDt;
+        d.y += (dx / dist) * spd * 0.5 * worldDt;
+      }
+      d.a += worldDt * 2.6;
+      if (d.hit > 0) d.hit -= worldDt;
+
+      d.fire -= worldDt;
+      if (d.fire <= 0 && dist < 820) {
+        d.fire = Math.max(1.0, 2.7 - S.wave * 0.13);
+        const sp = 195 + S.wave * 6;
+        S.shots.push({ x: d.x, y: d.y, vx: (dx / dist) * sp, vy: (dy / dist) * sp, r: 5 });
+      }
+
+      // body contact
+      const minD = d.r + p.r;
+      if (dist < minD) {
+        d.x -= (dx / dist) * (minD - dist);
+        d.y -= (dy / dist) * (minD - dist);
+        if (p.phase > 0) {
+          destroyDrone(d);
+        } else {
+          hitPlayer();
+        }
+      }
+    }
+
+    // shots
+    for (let i = S.shots.length - 1; i >= 0; i--) {
+      const s = S.shots[i];
+      s.x += s.vx * worldDt;
+      s.y += s.vy * worldDt;
+      if (s.x < -60 || s.x > W + 60 || s.y < -60 || s.y > H + 60) { S.shots.splice(i, 1); continue; }
+      if (Math.hypot(s.x - p.x, s.y - p.y) < s.r + p.r) {
+        S.shots.splice(i, 1);
+        particles(s.x, s.y, 8, "#ff9f1c", 180, 0.4);
+        if (p.phase <= 0) hitPlayer();
+      }
+    }
+
+    // motes
+    for (let i = S.motes.length - 1; i >= 0; i--) {
+      const m = S.motes[i];
+      m.t += dt * 3;
+      if (Math.hypot(m.x - p.x, m.y - p.y) < m.r + p.r + 4) {
+        S.motes.splice(i, 1);
+        S.meter = Math.min(100, S.meter + 14);
+        S.score += 5;
+        particles(m.x, m.y, 10, "#ffd23f", 160, 0.4);
+      }
+    }
+
+    // arcs
+    for (let i = S.arcs.length - 1; i >= 0; i--) {
+      S.arcs[i].t -= dt;
+      if (S.arcs[i].t <= 0) S.arcs.splice(i, 1);
+    }
+
+    // particles
+    for (let i = S.parts.length - 1; i >= 0; i--) {
+      const q = S.parts[i];
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.vx *= 0.94;
+      q.vy *= 0.94;
+      q.life -= dt;
+      if (q.life <= 0) S.parts.splice(i, 1);
+    }
+
+    if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 45);
+
+    // hud
+    heartsEl.textContent = "♥ ".repeat(Math.max(0, S.health)).trim() || "—";
+    meterEl.style.width = S.meter.toFixed(1) + "%";
+    scoreEl.textContent = String(S.score);
+    waveEl.textContent = "WAVE " + S.wave;
+    pPhase.classList.toggle("off", S.meter < COST_PHASE);
+    pBolt.classList.toggle("off", S.meter < COST_BOLT || S.boltCd > 0);
+  }
+
+  // ---------- draw ----------
+  function drawBackground(boost) {
+    ctx.fillStyle = "#060912";
+    ctx.fillRect(0, 0, W, H);
+
+    const g = 84;
+    const ox = (-S.player.x * 0.1) % g;
+    const oy = (-S.player.y * 0.1) % g;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = boost ? "rgba(90, 190, 255, 0.20)" : "rgba(70, 110, 200, 0.12)";
+    ctx.beginPath();
+    for (let x = ox; x < W; x += g) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = oy; y < H; y += g) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+
+    // distant blocks for a city hint
+    ctx.fillStyle = "rgba(30, 50, 110, 0.16)";
+    const bx = (S.player.x * 0.18) % 240;
+    const by = (S.player.y * 0.18) % 240;
+    for (let i = -1; i < W / 240 + 1; i++) {
+      for (let j = -1; j < H / 240 + 1; j++) {
+        const w = 120 + ((i * 7 + j * 13) % 5) * 18;
+        const h = 80 + ((i * 11 + j * 5) % 4) * 22;
+        ctx.fillRect(i * 240 - bx + 40, j * 240 - by + 50, w, h);
+      }
+    }
+
+    const rg = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+    rg.addColorStop(0, boost ? "rgba(255, 210, 63, 0.07)" : "rgba(50, 100, 220, 0.10)");
+    rg.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+
+    if (boost) {
+      // speed lines
+      ctx.strokeStyle = "rgba(200, 240, 255, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const cx = W / 2, cy = H / 2;
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2 + S.player.x * 0.002;
+        const r1 = Math.min(W, H) * 0.42;
+        const r2 = Math.min(W, H) * 0.62;
+        ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      }
+      ctx.stroke();
+    }
+  }
+
+  function boltShape(x, y, scale) {
+    ctx.beginPath();
+    ctx.moveTo(x + 2 * scale, y - 9 * scale);
+    ctx.lineTo(x - 4 * scale, y + 1 * scale);
+    ctx.lineTo(x + 0.5 * scale, y + 1 * scale);
+    ctx.lineTo(x - 2 * scale, y + 9 * scale);
+    ctx.lineTo(x + 5 * scale, y - 2 * scale);
+    ctx.lineTo(x + 1 * scale, y - 2 * scale);
+    ctx.closePath();
+  }
+
+  function drawPlayer() {
+    const p = S.player;
+
+    // afterimages
+    for (const t of S.trail) {
+      const a = (t.t / 0.34) * 0.4;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = t.boost ? "#ffd23f" : "#4fd8ff";
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, p.r * (t.t / 0.34), 0, 6.2832);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const phased = p.phase > 0;
+    const blink = p.invuln > 0 && p.phase <= 0 && Math.floor(p.invuln * 14) % 2 === 0;
+    ctx.globalAlpha = phased ? 0.5 : blink ? 0.45 : 1;
+
+    // aura
+    const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 46);
+    gr.addColorStop(0, "rgba(255, 210, 63, 0.55)");
+    gr.addColorStop(0.5, "rgba(79, 216, 255, 0.22)");
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 46, 0, 6.2832);
+    ctx.fill();
+
+    // body
+    ctx.fillStyle = p.hitFlash > 0 ? "#ff4d6d" : "#16223f";
+    ctx.strokeStyle = phased ? "#4fd8ff" : "#ffd23f";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.r, p.r * 1.12, 0, 0, 6.2832);
+    ctx.fill();
+    ctx.stroke();
+
+    // lightning emblem
+    ctx.fillStyle = p.hitFlash > 0 ? "#fff" : "#ffd23f";
+    boltShape(p.x, p.y, 0.62);
+    ctx.fill();
+
+    ctx.globalAlpha = 1;
+  }
+
+  function drawDrone(d) {
+    ctx.save();
+    ctx.translate(d.x, d.y);
+    ctx.rotate(d.a);
+
+    ctx.shadowColor = "rgba(255, 77, 109, 0.8)";
+    ctx.shadowBlur = 16;
+    ctx.strokeStyle = "#ff4d6d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.rect(-d.r * 0.72, -d.r * 0.72, d.r * 1.44, d.r * 1.44);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = "rgba(255, 77, 109, 0.35)";
+    ctx.beginPath();
+    ctx.arc(0, 0, d.r + 5, 0, 6.2832);
+    ctx.stroke();
+
+    ctx.fillStyle = "#2a1020";
+    ctx.beginPath();
+    ctx.arc(0, 0, d.r * 0.52, 0, 6.2832);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffe0e6";
+    ctx.beginPath();
+    ctx.arc(0, 0, d.r * 0.2, 0, 6.2832);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function draw(t) {
+    const shakeX = S.shake > 0 ? rand(-S.shake, S.shake) * 0.4 : 0;
+    const shakeY = S.shake > 0 ? rand(-S.shake, S.shake) * 0.4 : 0;
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    drawBackground(S.boost);
+
+    // motes
+    for (const m of S.motes) {
+      const pulse = 1 + Math.sin(m.t) * 0.22;
+      const gr = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 3.4);
+      gr.addColorStop(0, "rgba(255, 224, 120, 0.9)");
+      gr.addColorStop(0.4, "rgba(255, 210, 63, 0.35)");
+      gr.addColorStop(1, "rgba(255, 210, 63, 0)");
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r * 3.4, 0, 6.2832);
+      ctx.fill();
+      ctx.fillStyle = "#fff6cf";
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r * 0.55 * pulse, 0, 6.2832);
+      ctx.fill();
+    }
+
+    // drones
+    for (const d of S.drones) drawDrone(d);
+
+    // shots
+    for (const s of S.shots) {
+      ctx.fillStyle = "rgba(255, 120, 60, 0.9)";
+      ctx.shadowColor = "#ff7a3c";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, 6.2832);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    // lightning arcs
+    for (const a of S.arcs) {
+      const al = Math.max(0, a.t / 0.22);
+      ctx.globalAlpha = al;
+      ctx.strokeStyle = "#fff8d6";
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "#ffd23f";
+      ctx.shadowBlur = 22;
+      ctx.beginPath();
+      a.pts.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+      ctx.stroke();
+      ctx.lineWidth = 8;
+      ctx.globalAlpha = al * 0.25;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
+
+    drawPlayer();
+
+    // particles
+    for (const q of S.parts) {
+      ctx.globalAlpha = Math.max(0, q.life / q.max);
+      ctx.fillStyle = q.color;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, q.r, 0, 6.2832);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+
+    if (S.running && !S.over) update(dt);
+    draw(now / 1000);
+
+    requestAnimationFrame(frame);
+  }
+
+  // idle background before start
+  S.player.x = W / 2;
+  S.player.y = H / 2;
+  window.addEventListener("resize", () => {
+    if (!S.running) { S.player.x = W / 2; S.player.y = H / 2; }
+  });
+  document.getElementById("startBtn").addEventListener("click", reset);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
