@@ -1,0 +1,7 @@
+# Dépendances non versionnées
+public/vendor/
+node_modules/
+.DS_Store
+*.log
+# Fichiers de build
+/dist/
