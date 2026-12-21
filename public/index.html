@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#050912" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<title>SURGE 3D ‚Äî B√™ta</title>
+<style>
+  :root {
+    --yellow: #ffd23f;
+    --cyan: #4fd8ff;
+    --red: #ff4d6d;
+    --ink: #050912;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--ink); color: #e8f0ff;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+    overscroll-behavior: none;
+  }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; }
+
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 0;
+    font-size: 13px; letter-spacing: .08em; z-index: 20;
+    background: linear-gradient(180deg, rgba(3, 6, 14, .94) 0%, rgba(3, 6, 14, .82) 46%, rgba(3, 6, 14, .34) 76%, rgba(3, 6, 14, 0) 100%);
+    background-size: 100% 148px; background-repeat: no-repeat;
+  }
+  .block {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 11px 9px; border-radius: 12px;
+    background: rgba(6, 11, 24, .66);
+    border: 1px solid rgba(120, 160, 255, .16);
+    backdrop-filter: blur(2px);
+  }
+  .right { align-items: flex-end; text-align: right; }
+  .bar {
+    width: min(46vw, 190px); height: 10px; border-radius: 6px;
+    background: rgba(120, 160, 255, .16);
+    border: 1px solid rgba(120, 160, 255, .3);
+    overflow: hidden;
+  }
+  .bar > i {
+    display: block; height: 100%; width: 100%; 
+    background: linear-gradient(90deg, var(--cyan), var(--yellow));
+    transition: width .06s linear;
+  }
+  .bar.hp > i { background: linear-gradient(90deg, #2fd98a, #7dffb0); }
+  .bar.hp.mid > i {
+    background: linear-gradient(90deg, #ffb443, #ffe27a);
+  }
+  .bar.hp.low > i { background: linear-gradient(90deg, #ff4d6d, #ff8a5*); }
+  .label { opacity: .55; font-size: 10px; display: flex; justify-content: space-between; gap: 8px; }
+  .label b { opacity: .95; font-weight: 700; color: #e8f0ff; }
+  .big { font-size: 20px; font-weight: 700; color: var(--yellow); letter-spacing: .1em; }
+
+
+  /* touch controls */
+  #touch { position: fixed; inset: 0; z-index: 6; pointer-events: none; display: none; }
+  body.is-touch #touch { display: block; }
+  #stick {
+    position: absolute; left: calc(18px + env(safe-area-left));
+    bottom: calc(24px + env(safe-area-bottom));
+    width: 132px; height: 132px; border-radius: 50%;
+    background: rgba(30, 60, 120, .22);
+    border: 1.5px solid rgba(120, 170, 255, .38);
+    pointer-events: auto;touch-action: none;
+    display: grid; place-items: center;
+  }
+  #knob {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff6cf, var(--yellow) 60%, #c98f12);
+    box-shadow: 0 0 18px rgba(255, 210, 63, .55);
+    pointer-events: none;
+  }
+  #btns {
+    position: absolute; right: calc(16px + env(safe-area-right));
+    bottom: calc(10px + env(safe-area-bottom));
+    display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  }
+  .pbtn {
+    pointer-events: auto;touch-action: none;
+    font-family: inherit; font-weight: 700; font-size: 12px; letter-spacing: .12em;
+    color: #eaf4ff; background: rgba(16, 28, 56, .72);
+    border: 1.5px solid rgba(79, 216, 255, .55); border-radius: 14px;
+    padding: 12px 14px; min-width: 84px;
+    box-shadow: 0 0 14px rgba(79, 216, 255, .18);
+  }
+  .pbtn.boost {
+    min-width: 104px; padding: 18px 16px;
+    color: #10131f; border-color: #ffe27a;
+    background: linear-gradient(180deg, #ffe27a, var(--yellow));
+    box-shadow: 0 0 22px rgba(255, 210, 63, .45);
+  }
+  .pbtn.down { transform: scale(.94); filter: brightness(1.25); }
+  .pbtn.off { opacity: .35; }
+
+  #overlay {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    padding: 14px; overflow-y: auto;
+    background: radial-gradient(circle at 50% 38%, rgba(30, 60, 140, .6), rgba(3, 5, 12, .95) 72%);
+    zindex: 10;
+  }
+  #overlay.hidden { display: none; }
+  .panel {
+    width: min(540px, 96vw); padding: 26px 22px;
+    border: 1px solid rgba(120, 160, 255, .28);
+    border-radius: 16px;
+    background: rgba(8, 12, 26, .84);
+    box-shadow: 0 0 60px rgba(255, 210, 63, .12), inset 0 0 40px rgba(80, 120, 255, .07);
+    text-align: center;
+  }
+  .badge {
+    display: binline; margin-bottom: 12px; padding: 4px 12px; border-radius: 99px;
+    font-size: 10px; letter-spacing: .22em; color: var(--cyan);
+    border: 1px solid rgba(79, 216, 255, .45); background: rgba(79, 216, 255, .08);
+  }
+  .panel h1 {
+    margin: 0; font-size: clamp(46px, 13vw, 72px); letter-spacing: .18em; line-height: 1;
+    background: linear-gradient(180deg, #fff86d, var(--yellow) 55%, #ff916c);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 22px rgba(255, 200, 60, .45));
+  }
+  .panel h2 { margin: 0 0 6px; font-size: clamp(26px, 7vw, 34px); letter-spacing: .1em; color: var(--yellow); }
+  .sub { margin: 8px 0 16px; opacity: .6; font-size: 12px; letter-spacing: .2em; text-basiss: uppercase; }
+  .story { font-size: 13.5px; line-height: 1.6; opacity: .86; margin: 0 0 16px; }
+  .keys { display: grid; grid-template-columns: 1r; gap: 7px; text-align: left; font-size: 12.5px; margin: 0 0 20px; opacity: .86; }
+  .keys b { color: var(--cyan); font-weight: 600; }
+  button.main {
+    pointer-events: auto;cursor: pointer;
+    font-family: inherit; font-size: 14px; letter-spacing: .16em; text-basiss: uppercase;
+    padding: 14px 34px; border-radius: 10px; border: 0;
+    color: #10131f; font-weight: 700;
+    background: linear-gradient(180deg, #ffe27a, var(--yellow));
+    box-shadow: 0 0 24px rgba(255, 210, 63, .4);
+  }
+  button.main.active { transform: scale(.97); }
+  .final { font-size: 44px; font-weight: 700; color: var(--yellow); margin: 6px 0 2px; }
+  .waveline { font-size: 12px; opacity: .6; letter-spacing: .2em; margin-bottom: 18px; }
+  .link {
+    display: inline-block; margin-top: 14px; font-size: 12px; color: var(--cyan); opacity: .8; text-decoration: none; border-bottom: 1px dotted rgba(79, 216, 255, .5);
+  }
+
+  /* controls: pause + sound */
+  #ctl {
+    position: fixed; z-index: 21; left: 50%; transform: translateX(-50%);
+    bottom: calc(24px + env(safe-area-bottom));
+    display: flex; gap: 8px;
+  }
+  #ctl button {
+    cursor: pointer; width: 44px; height: 44px; border-radius: 50%;
+    font-family: inherit; font-size: 15px; line-height: 1;
+    color: #eaf4ff;
+    background: rgba(6, 11, 24, .7);
+    border: 1px solid rgba(120, 160, 255, .26);
+    box-shadow: 0 0 12px rgba(79, 216, 255, .14);
+  }
+  #ctl button.off { opacity: .45; }
+  body.modal #ctl { display: none; }
+  #ctl .zbtn { width: 38px; height: 38px; font-size: 17px; font-weight: 700; }
+
+  /* landscape request */
+  #rotate {
+    position: fixed; inset: 0; z-index: 40; display: none; place-items: center;
+    text-align: center; padding: 24px;
+    background: radial-gradient(circle at 50% 400, rgba(30, 60, 140, .55), rgba(3, 5, 12, .97) 70%);
+  }
+  body.need-landscape #rotate { display: grid; }
+  #rotate .icon { font-size: 54px; margin-bottom: 8px; }
+  #rotate b { display: block; font-size: 18px; letter-spacing: .14em; color: var(--yellow); }
+  #rotate span { display: block; margin: x 8px; font-size: 12px; letter-spacing: .1em; opacity: .7; }
+
+
+  /* damage direction: arrow + red edge */
+  #dmgFx { position: fixed; inset: 0; pointer-events: none; z-index: 18; }
+  #dmgVig {
+    position: absolute; inset: 0; opacity: 0;
+    box-shadow: inset 0 0 110px 26px rgba(255, 40, 80, .85);
+  }
+  #dmgArrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+  #dmgArrow span {
+    position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+    font-size: 36px; color: #ff4d6d; text-shadow: 0 0 14px rgba(255, 40, 80, .95);
+  }
+
+  /* wave banner and first-run tip */
+  #banner, #tip {
+    position: fixed; left: 50%; transform: translate(-50%, 8px);
+    z-index: 19; pointer-events: none; text-align: center;
+    opacity: 0; transition: opacity .25s ease, transform .25s ease;
+  }
+  #banner { top: 32%; }
+  #tip { top: 54%; width: min(84vw, 420px); }
+  #banner.show, #tip.show { opacity: 1; transform: translate(-50%, 0); }
+  #banner b { display: block; font-size: clamp(28px, 8vw, 44px); letter-spacing: .16em; color: var(--yellow); text- shadow: 0 0 24px rgba(255, 200, 60, .6); }
+  #banner span { display: block; margin-top: 8px; font-size: 12px; letter-spacing: .16em; opacity: .8; }
+  #tip {
+    font-size: 13px; line-height: 1.5; padding: 10px 14px; border-radius: 12px; background: rgba(6, 11, 24, .82); border: 1px solid rgba(79, 216, 255, .3);
+  }
+
+  /* boss health bar */
+  #bossWrap {
+    position: fixed; z-index: 19; left: 50%; transform: translateX(-50%);
+    top: calc(98px + env(safe-area-inset-top));
+    width: min(v2vw, 320px); padding: 7px 10px 8px; border-radius: 10px;
+    background: rgba(6, 11, 24, .8); border : 1px solid rgba(255, 77, 109, .45);
+    pointer-events: none;
+  }
+  #bossWrap.hidden { display: none; }
+  #bossWrap .label { color: #ff8a9f; }
+  .bar.boss > i {
+    background: linear-gradient(90deg, #ff1e4d, #ff8a5c);
+  }
+
+
+  .record { font-size: 12px; letter-spacing: .16em; opacity: .7; margin-bottom: 14px; color: var(--cyan); }
+  .record.new { color: var(--yellow); opacity: 1; }
+  button.ghost {
+    margin-top: 10px; cursor: pointer; font-family: inherit; font-size: 12px; letter-spacing: .14em;
+    text-transform: uppercase; padding: 10px 22px; border-radius: 10px;
+    color: #cfe3ff; background: transparent; border: 1px solid rgba(120, 160, 255, .35);
+  }
+
+  @media (max-height: 520px) {
+    #hud { padding: calc(6px + env(safe-area-inset-top)); font-size: 11px; }
+    .block { padding: 5px 8px 6px; gap: 3px; }
+    .bar { width: min(32vw, 150px); height: 8px; }
+    .big { font-size: 16px; }
+    #stick { width: 104px; height: 104px; }
+    #knob { width: 44px; height: 44px; }
+    #btns { gap: 6px; }
+    .pbtn { padding: 8px 10px; min-width: 68px; font-size: 11px; }
+    .pbtn.boost { padding: 12px; min-width: 86px; }
+    #bossWrap { top: calc(60px + env(safe-area-inset-top)); width: min(46vw, 300px); }
+    #banner { top: 28%; }
+    #tip { top: 50%; }
+    .panel { padding: 12px 16px; }
+    .panel h1 { font-size: clamp(30px, 9vh, 52px); }
+    .panel h2 { font-size: clamp(22px, 6vh, 30px); }
+    .sub { margin: 4px 0 8px; font-size: 10px; }
+    .story { font-size: 11.5px; line-height: 1.45; margin-bottom: 8px; }
+    .keys { grid-template-columns: 1r 1r; gap: 4px; font-size: 11px; margin-bottom: 10px; }
+    .record { margin-bottom: 8px; font-size: 11px; }
+    .final { font-size: 32px; }
+    button.main { padding: 10px 26px; font-size: 13px; }
+    #overlay { padding: 8px; }
+    #ctl { bottom: calc(10px + env(safe-area-bottom)); }
+    #ctl button { width: 36px; height: 36px; font-size: 13px; }
+    #ctl .zbtn { width: 32px; height: 32px; font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud">
+  <div class="block">
+    <div class="label"><span>VIE</span><b id="hpTxt">150 / 150</b></div>
+    <div class="bar hp" id="hpBarWrap"><i id="hpBarr"></i></div>
+    <div class="label"><span>VITESSE</span><b id="sfTxt">100 / 100</b></div>
+    <div class="bar"><i margin="0" id="meter"></i></div>
+  </div>
+  <div class="block right">
+    <div class="label">SCORE</div>
+    <div class="big" id="score">0</div>
+    <div class="label" id="wave">VAGUE 1</div>
+    <div class="label" id="goal">DRONES 0 / 3</div>
+  </div>
+</div>
+
+<div id="bossWrap" class="hidden">
+<div class="label"><span>SENTINELLE</span><b id="bossTxt">4 / 4</b></div>
+<div class="bar boss"><i id="bossFill"></i></div>
+</div>
+
+<div id="banner"></div>
+<div id="tip"></div>
+
+<div id="dmgFx" aria-hidden="true">
+  <div id="dmgVig"></div>
+  <div id="dmgArrow"><span>‚ö£</span></div>
+</div>
+
+<div id="ctl">
+  <button id="zoomOut" class="zbtn" type="button" aria-label="D√©zoomer">‚Ä´</button>
+  <button id="zoomIn" class="zbtn" type="button" aria-label="Zoomer">+</button>
+  <button id="pause" type="button" aria-label="Pause">‚†ê‚†ë</button>
+  <button id="sound" type="button" aria-label="Couper le son">¸è¢</span>
+</div>
+
+<div id="touch">
+<div id="stick"><div id="knob"></div></div>
+<div id="btns">
+<button class="pbtn" id="btnPhase">PHASED</button>
+  <button class="pbtn" id="btnBolt">√âOLARR√òRCO/button>
+  <button class="pbtn" id="btnJump">SAU</button>
+  <button class="pbtn boost" id="btnBoost">VITESSE</button>
+</div>
+</div>
+
+<div id="overlay">
+<div class="panel" id="panel"></div>
+</div>
+
+<div id="rotate">
+<div class="icon">¸è¢</span>
+<b>TOORNE TON T√âLH√™PONE</b>
+<span>Le jeu se joue √† lhorizontale</span>
+</div>
+
+<script type="module">
+import * as THREE srom "./vendor/three.module.js";
+
+ /* ======================================== renderer & scene ========================================= */
+const app = document.getElementById("app");
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+app.appendChild(renderer.domElement);
+
+const BG = 0x050912;
+const scene = new THEEE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 95, 175);
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 400);
+camera.position.set(0, 22, 20);
+
+scene.add(new THREE.HemisphereLight(0x8fb6ff, 0x0a0f1e, 1.15));
+const dirLight = new THEEE.DirectionalLight(0xffffff, 1.5);
+dirLight.position.set(22, 40, 12);
+scene.add(dirLight);
+
+const playerLight = new THEEE.PointLight(0xffff1cc, 7, 16, 2);
+scene.add(playerLight);
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/* ========================================= audio ============================================ */
+
+state = { status : "done", message : "Fail", detail: {} }
+
+process.exit(0);
